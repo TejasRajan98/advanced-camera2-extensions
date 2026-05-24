@@ -1,0 +1,32 @@
+# Built artifacts
+*.apk
+*.aar
+*.ap_
+*.aab
+
+# Gradle files & caches
+.gradle/
+build/
+app/build/
+utils/build/
+
+# Local configuration files (contains local Android SDK path)
+local.properties
+
+# Android Studio / IntelliJ IDEA files
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+
+# Log files
+*.log
+
+# Temporary / diagnostic dumps
+window_dump.xml
+captures/
