@@ -28,14 +28,24 @@ A premium, high-performance Android camera application utilizing the **Camera2 E
 * **Tap-to-Focus Ring**: Renders a stunning neon-amber (`#xFFFFCC00`) focus indicator overlay with retro brackets. Uses **spring physics** to animate onto the screen (scaling elasticly from `2.0x` to `1.0x`), holds steady, and fades out cleanly.
 * **Glassmorphic Zoom HUD**: Gestures or preset buttons (`1x`, `2x`, `5x`) instantly invoke a transient, semi-transparent central zoom multiplier badge that floats elegantly and fades away after `1.2` seconds of inactivity.
 
+### ✨ 5. Cinematic 10-bit HDR Video Recording (HLG10) & Viewfinder
+* **HEVC 10-bit HLG Pipeline**: When HDR video is enabled, the pipeline dynamically binds `DynamicRangeProfiles.HLG10` to the camera capture configurations (Android 13+).
+* **Hardware Panel HDR Calibration**: Viewfinder preview dynamically switches the activity window to high-dynamic-range rendering mode (`ActivityInfo.COLOR_MODE_HDR`). This commands the OLED screen to expand its brightness headroom, allowing you to see the real-time HDR preview highlights glow natively on your screen.
+* **Dual HDR/SDR Toggle**: A dynamic `✨ HDR10` vs `✨ SDR` status pill sits in the header to instantly swap hardware parameters and color profiles on the fly.
+
 ---
 
 ## 📹 Video Recording Pipeline Specs
 
 * **Resolution**: Full HD (1080p, `1920x1080` pixels, `16:9` ratio)
 * **Frame Rate**: `30 FPS`
-* **Bitrate**: High-clarity `10 Mbps` target
-* **Container & Codec**: MPEG-4 (H.264 / AAC) with auto-orientation physical rotation telemetry support.
+* **Video Encoding Bitrates**: 
+  * **HDR ON**: `15 Mbps` (`15_000_000` bps) target for smooth color gradients
+  * **SDR ON**: `10 Mbps` (`10_000_000` bps) target
+* **Video Codecs**:
+  * **HDR ON**: HEVC / H.265 Main 10-bit (`HEVCProfileMain10` & `HEVCMainTierLevel4`)
+  * **SDR ON**: H.264 / AVC 8-bit
+* **Container & Audio**: MPEG-4 container with AAC audio (`MIC` source) and orientation telemetry support.
 
 ---
 

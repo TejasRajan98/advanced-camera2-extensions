@@ -80,11 +80,15 @@ fun CameraScreen(
     isExposureSupported: Boolean,
     onExposureChange: (Int) -> Unit,
     
-    // Phase 6 Video Stabilization
     isOisSupported: Boolean,
     activeStabilizationMode: String,
     isStabilizationEnabled: Boolean,
     onStabilizationToggle: () -> Unit,
+    
+    // Phase 7 Dynamic Dynamic Range (HDR Video)
+    isHdrVideoSupported: Boolean,
+    isHdrVideoEnabled: Boolean,
+    onHdrVideoToggle: () -> Unit,
     
     viewfinderContent: @Composable () -> Unit
 ) {
@@ -144,7 +148,10 @@ fun CameraScreen(
                     isOisSupported = isOisSupported,
                     activeStabilizationMode = activeStabilizationMode,
                     isStabilizationEnabled = isStabilizationEnabled,
-                    onStabilizationToggle = onStabilizationToggle
+                    onStabilizationToggle = onStabilizationToggle,
+                    isHdrVideoSupported = isHdrVideoSupported,
+                    isHdrVideoEnabled = isHdrVideoEnabled,
+                    onHdrVideoToggle = onHdrVideoToggle
                 )
             }
         ) {
@@ -204,29 +211,62 @@ fun CameraScreen(
                         }
                     }
 
-                    // Stabilization status badge (Video mode)
+                    // Stabilization & HDR status badges (Video mode)
                     if (cameraMode == "VIDEO") {
-                        val badgeBgColor = if (isStabilizationEnabled) Color(0xFF10B981).copy(alpha = 0.15f) else Color(0xFFEF4444).copy(alpha = 0.15f)
-                        val badgeTextColor = if (isStabilizationEnabled) Color(0xFF10B981) else Color(0xFFEF4444)
-                        val badgeText = if (isStabilizationEnabled) "STABILIZED: ${activeStabilizationMode.uppercase()}" else "STABILIZATION: OFF"
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(badgeBgColor)
-                                .clickable(enabled = !isRecording) { onStabilizationToggle() }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "🍃 ",
-                                    fontSize = 11.sp
-                                )
-                                Text(
-                                    text = badgeText,
-                                    color = badgeTextColor,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Black
-                                )
+                            // Stabilization status badge
+                            val badgeBgColor = if (isStabilizationEnabled) Color(0xFF10B981).copy(alpha = 0.15f) else Color(0xFFEF4444).copy(alpha = 0.15f)
+                            val badgeTextColor = if (isStabilizationEnabled) Color(0xFF10B981) else Color(0xFFEF4444)
+                            val badgeText = if (isStabilizationEnabled) "STABILIZED" else "STEADY: OFF"
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(badgeBgColor)
+                                    .clickable(enabled = !isRecording) { onStabilizationToggle() }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "🍃 ",
+                                        fontSize = 11.sp
+                                    )
+                                    Text(
+                                        text = badgeText,
+                                        color = badgeTextColor,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+
+                            // HDR status badge
+                            if (isHdrVideoSupported) {
+                                val hdrBgColor = if (isHdrVideoEnabled) Color(0xFFEC4899).copy(alpha = 0.15f) else Color(0xFF6B7280).copy(alpha = 0.15f)
+                                val hdrTextColor = if (isHdrVideoEnabled) Color(0xFFEC4899) else Color(0xFF9CA3AF)
+                                val hdrText = if (isHdrVideoEnabled) "HDR10" else "SDR"
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(hdrBgColor)
+                                        .clickable(enabled = !isRecording) { onHdrVideoToggle() }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "✨ ",
+                                            fontSize = 11.sp
+                                        )
+                                        Text(
+                                            text = hdrText,
+                                            color = hdrTextColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -763,7 +803,10 @@ fun DebugDashboardSheet(
     isOisSupported: Boolean,
     activeStabilizationMode: String,
     isStabilizationEnabled: Boolean,
-    onStabilizationToggle: () -> Unit
+    onStabilizationToggle: () -> Unit,
+    isHdrVideoSupported: Boolean,
+    isHdrVideoEnabled: Boolean,
+    onHdrVideoToggle: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -803,7 +846,12 @@ fun DebugDashboardSheet(
                 DashboardItem("Active Session", if (cameraMode == "PHOTO") "Extension (Photo)" else "Standard (Video)")
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                DashboardItem("Output Format", if (cameraMode == "PHOTO") (if (jpegR) "JPEG_R (Ultra HDR)" else "JPEG / YUV") else "MPEG_4 (H.264/AAC)")
+                val outputFormatStr = if (cameraMode == "PHOTO") {
+                    if (jpegR) "JPEG_R (Ultra HDR)" else "JPEG / YUV"
+                } else {
+                    if (isHdrVideoSupported && isHdrVideoEnabled) "MPEG_4 (HEVC 10-bit HLG)" else "MPEG_4 (H.264/AAC)"
+                }
+                DashboardItem("Output Format", outputFormatStr)
                 DashboardItem("Current Zoom", "%.2fx / %.1fx".format(zoomRatio, maxZoom))
             }
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -832,6 +880,10 @@ fun DebugDashboardSheet(
                 DashboardItem("Video Stabilization", if (cameraMode == "VIDEO") (if (isStabilizationEnabled) activeStabilizationMode else "Off (Disabled)") else "N/A (Photo Mode)")
                 DashboardItem("OIS Hardware", if (isOisSupported) "Supported (Auto-On)" else "Unsupported")
             }
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                DashboardItem("Video HDR Support", if (isHdrVideoSupported) "HLG10 Supported" else "Unsupported")
+                DashboardItem("Active Color Range", if (cameraMode == "VIDEO" && isHdrVideoSupported && isHdrVideoEnabled) "10-bit BT.2020 HLG" else "8-bit Rec.709 SDR")
+            }
             if (cameraMode == "VIDEO") {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
@@ -851,6 +903,31 @@ fun DebugDashboardSheet(
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color(0xFF10B981),
                             checkedTrackColor = Color(0xFF10B981).copy(alpha = 0.5f),
+                            uncheckedThumbColor = Color.Gray,
+                            uncheckedTrackColor = Color.DarkGray
+                        )
+                    )
+                }
+            }
+            if (cameraMode == "VIDEO" && isHdrVideoSupported) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.width(160.dp)) {
+                        Text(text = "HDR VIDEO (10-BIT HEVC)", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = if (isHdrVideoEnabled) "HLG10 Enabled" else "Disabled (Tap to turn on)", fontSize = 13.sp, color = if (isHdrVideoEnabled) Color(0xFFEC4899) else Color.Gray, fontWeight = FontWeight.SemiBold)
+                    }
+                    Switch(
+                        checked = isHdrVideoEnabled,
+                        onCheckedChange = { onHdrVideoToggle() },
+                        enabled = !isRecording,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFFEC4899),
+                            checkedTrackColor = Color(0xFFEC4899).copy(alpha = 0.5f),
                             uncheckedThumbColor = Color.Gray,
                             uncheckedTrackColor = Color.DarkGray
                         )

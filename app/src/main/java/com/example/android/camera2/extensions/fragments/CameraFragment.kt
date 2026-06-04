@@ -30,6 +30,7 @@ import android.hardware.camera2.params.DynamicRangeProfiles
 import android.media.Image
 import android.media.ImageReader
 import android.media.MediaRecorder
+import android.media.MediaCodecInfo
 import android.net.Uri
 import android.os.*
 import android.util.Log
@@ -137,6 +138,11 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
   private val exposureRangeMaxState = mutableStateOf(0)
   private var isExposureSupported = false
   private val isExposureSupportedState = mutableStateOf(false)
+
+  // Phase 7 Dynamic Dynamic Range (HDR Video)
+  private var isHdrVideoSupported = false
+  private val isHdrVideoSupportedState = mutableStateOf(false)
+  private val isHdrVideoEnabledState = mutableStateOf(true) // Default to true if supported
 
 
   private var mediaRecorder: MediaRecorder? = null
@@ -363,6 +369,10 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
         isStabilizationEnabled = isStabilizationEnabledState.value,
         onStabilizationToggle = { toggleStabilization() },
         
+        isHdrVideoSupported = isHdrVideoSupportedState.value,
+        isHdrVideoEnabled = isHdrVideoEnabledState.value,
+        onHdrVideoToggle = { toggleHdrVideo() },
+        
 
         
         viewfinderContent = {
@@ -428,6 +438,16 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
     extensionCharacteristics = cameraManager.getCameraExtensionCharacteristics(args.cameraId)
     characteristics = cameraManager.getCameraCharacteristics(args.cameraId)
     lensFacing = characteristics[CameraCharacteristics.LENS_FACING]!!
+
+    // Query 10-bit dynamic range profile capabilities (Android 13+)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val profiles = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES)
+      isHdrVideoSupported = profiles?.supportedProfiles?.contains(DynamicRangeProfiles.HLG10) == true
+    } else {
+      isHdrVideoSupported = false
+    }
+    isHdrVideoSupportedState.value = isHdrVideoSupported
+    isHdrVideoEnabledState.value = isHdrVideoSupported
 
     // Query stabilization capabilities
     val oisModes = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
@@ -533,6 +553,10 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
     cameraMode = newMode
     cameraModeState.value = newMode
     restartPreview = true
+    
+    if (newMode == "PHOTO" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      requireActivity().window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+    }
     
     refreshExposureSupportInfo()
 
@@ -659,12 +683,28 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
       MediaRecorder()
     }
 
+    val enableHdr = isHdrVideoSupported && isHdrVideoEnabledState.value
+
     recorder.apply {
       setAudioSource(MediaRecorder.AudioSource.MIC)
       setVideoSource(MediaRecorder.VideoSource.SURFACE)
       setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
       setOutputFile(nextVideoFile.absolutePath)
-      setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+      
+      if (enableHdr) {
+        setVideoEncoder(MediaRecorder.VideoEncoder.HEVC)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          setVideoEncodingProfileLevel(
+            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+            MediaCodecInfo.CodecProfileLevel.HEVCMainTierLevel4
+          )
+        }
+        setVideoEncodingBitRate(15_000_000) // 15 Mbps for 10-bit HEVC HDR
+      } else {
+        setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+        setVideoEncodingBitRate(10_000_000) // 10 Mbps for standard SDR
+      }
+
       setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
       setVideoSize(1920, 1080)
       setVideoFrameRate(30)
@@ -1051,7 +1091,21 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
           val previewOutputConfig = OutputConfiguration(previewSurface)
           val recorderOutputConfig = OutputConfiguration(mediaRecorder!!.surface)
 
-          activeSizesStringState.value = "${previewSize.width}x${previewSize.height} / 1920x1080"
+          val enableHdr = isHdrVideoSupported && isHdrVideoEnabledState.value
+          if (enableHdr && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            previewOutputConfig.setDynamicRangeProfile(DynamicRangeProfiles.HLG10)
+            recorderOutputConfig.setDynamicRangeProfile(DynamicRangeProfiles.HLG10)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+              requireActivity().window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_HDR
+            }
+          } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              requireActivity().window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+            }
+          }
+
+          val activeHdrLabel = if (enableHdr) "HDR10" else "SDR"
+          activeSizesStringState.value = "${previewSize.width}x${previewSize.height} / 1920x1080 ($activeHdrLabel)"
 
           val outputConfigs = listOf(previewOutputConfig, recorderOutputConfig)
 
@@ -1428,6 +1482,13 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
   override fun onStop() {
     super.onStop()
     orientationEventListener?.disable()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      try {
+        requireActivity().window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT
+      } catch (e: Exception) {
+        // ignore if activity is already detached
+      }
+    }
     try {
       clearPendingAutoFocusReset()
       if (isRecording) {
@@ -1762,6 +1823,17 @@ class CameraFragment : Fragment(), TextureView.SurfaceTextureListener {
       }
     } else {
       submitVideoPreviewRequest()
+    }
+  }
+
+  private fun toggleHdrVideo() {
+    if (isRecording) return
+    isHdrVideoEnabledState.value = !isHdrVideoEnabledState.value
+    if (cameraMode == "VIDEO") {
+      requireActivity().runOnUiThread {
+        restartPreview = true
+        startPreview()
+      }
     }
   }
 
